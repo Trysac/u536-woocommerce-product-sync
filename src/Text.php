@@ -5,26 +5,24 @@ declare(strict_types=1);
 namespace Trysac\WoocommerceProductSync;
 
 /**
- * Text helpers of this library.
+ * Text helpers used to keep messages short.
  */
 final class Text
 {
     /**
-     * Trims surrounding whitespace and lower-cases the ASCII letters of the text.
+     * Cuts a text to a maximum number of bytes.
      *
-     * @param string $input the text to normalize
+     * @param string $text the text to cut
+     * @param int $max the maximum length in bytes
      *
-     * @return non-empty-string the trimmed, lower-cased text
-     *
-     * @throws BlankInputException when nothing is left after trimming, instead of returning an empty string
+     * @return string the text, at most $max bytes long
      */
-    public static function normalize(string $input): string
+    public static function snippet(string $text, int $max = 200): string
     {
-        $trimmed = trim($input);
-        if ('' === $trimmed) {
-            throw new BlankInputException();
+        if (strlen($text) <= $max) {
+            return $text;
         }
 
-        return strtolower($trimmed);
+        return substr($text, 0, max(0, $max));
     }
 }

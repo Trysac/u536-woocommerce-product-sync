@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add `ProductReader`, `Planner`, `Plan`, `Sync`, `ProductGateway`, `WooGateway` and `InMemoryGateway` to plan and apply WooCommerce product changes from CSV or JSON.
 - Initial project structure from the factory utility template.

@@ -3,35 +3,26 @@
 ## Running
 
 ```sh
-php vendor/bin/phpunit   # PHPUnit tests, property tests included
-php scripts/check.php    # every gate, as CI and the factory run it
+php vendor/bin/phpunit   # PHPUnit tests, including property-style tests
 ```
 
 ## Policy
 
-- Line coverage of `src/` (measured by PHPUnit with pcov or Xdebug) must stay at or above 80 %;
-  the gate fails below it.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`expectException`) and their messages.
-- Property tests state invariants such as idempotence or round trips: a data provider generates
-  inputs with `Random\Randomizer` over a seeded `Mt19937` engine, so every run checks the same cases.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order (PHPUnit runs
-  them in random order).
+- Tests exercise the public API and assert returned values, thrown exceptions and their messages.
+- Property-style tests in `tests/TextPropertiesTest.php` check that CSV and JSON of the same generated data give equal plans, using seeded `mt_srand` values so every run checks the same cases.
+- Tests use no network and do not depend on test order.
 
-## Tiers
+## Test files
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Mark the test class or method
-  with `#[Group('conformance')]`; the tests gate excludes the group (`--exclude-group
-  conformance`) unless `scripts/check.php` runs with `FABRICA_CI=1`, while PHPStan always
-  analyses it. The CI `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools are
-  installed by the optional `ci/conformance-setup.sh` (bash, CI only; verify every download
-  against a pinned SHA-256), and tests call `self::markTestSkipped()` with a clear message when
-  their tool is missing.
+- `tests/PlannerTest.php`: create, update, unchanged and missing classification; describing name and stock differences; rejected rows not reported as missing.
+- `tests/ProductReaderTest.php`: valid rows, bad price, duplicate SKUs, byte order mark with semicolons and moved columns, row-level problems, missing column and empty input, row and size limits, reading a file, missing file, JSON reading and JSON errors.
+- `tests/SyncTest.php`: a second run changes nothing, gateway failure recording, updates applied, full store refusing writes, updating an unknown product, CSV and JSON giving the same plan, and a 50000-row memory check below 64 MB.
+- `tests/TextPropertiesTest.php`: CSV and JSON equivalence over 15 seeds.
+- `tests/TextTest.php`: `Text::snippet` truncation and error codes of the exception classes.
+- `tests/WooGatewayTest.php`: find, unknown SKU and unmanaged stock, create and update setter calls, unknown product, missing product class, factory product without setters, known SKUs.
+- `tests/FakeProduct.php` and `tests/FakeWoo.php`: test doubles of a WooCommerce product and its registry.
+- `tests/wc-stubs.php`: global function doubles for `wc_get_product_id_by_sku` and `wc_get_product`.
 
 ## Layout
 
-Tests live in `tests/` in the namespace `Trysac\WoocommerceProductSync\Tests`, one `*Test.php` class per
-area. Fixtures and golden files go in `tests/fixtures/` (read them with `__DIR__ . '/fixtures/...'`).
+Tests live in `tests/` in the namespace `Trysac\WoocommerceProductSync\Tests`, one `*Test.php` class per area.

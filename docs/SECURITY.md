@@ -2,26 +2,17 @@
 
 ## Threat model
 
-`trysac/u536-woocommerce-product-sync` is a pure library without I/O. The main risks are:
+`trysac/u536-woocommerce-product-sync` is a pure library without I/O of its own beyond reading the file or text it is given. The main risks are:
 
-- **Supply chain**: a compromised Composer package, plugin or CI action. Mitigation: standard
-  library only, every package pinned by the committed `composer.lock`, Composer plugins disabled
-  (`allow-plugins: false`), `composer audit` (Packagist security advisories) and OSV-Scanner over
-  `composer.lock` in the gates, Dependabot weekly updates, actions pinned by commit SHA, minimal
-  workflow permissions.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` and `auth.json` files are never committed.
-- **Insecure code**: code evaluation, command injection, object injection through
-  `unserialize()`, disabled TLS verification. Mitigation: PHPStan at level max with the strict
-  rules, `declare(strict_types=1)` everywhere, and the factory's Semgrep rules
-  (`.semgrep/factory-rules.yml`, `nosemgrep` ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and throw
-  explicit, documented exceptions; never `unserialize()` untrusted data; never build a shell
-  command line from data.
+- **Supply chain**: a compromised Composer package or CI action. Mitigation: standard library only at runtime, `composer.lock` committed, Composer plugins disabled (`allow-plugins: false`), `composer audit` run as a gate, Dependabot weekly updates, actions pinned by commit SHA, minimal workflow permissions.
+- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates and in CI; `.env` and `auth.json` files are not committed.
+- **Insecure code**: code evaluation, command injection, object injection through `unserialize()`. Mitigation: `declare(strict_types=1)` in every file, static analysis at PHPStan level max; the library never calls `unserialize()` and never builds a shell command.
+- **Untrusted input**: callers may pass hostile strings. Mitigation: each field is validated (SKU and name length, decimal price pattern, integer stock), inputs are size- and row-limited, JSON depth is limited to 8, and failures raise `InputException` or become `RowError` entries.
 
-## Publishing
+## Limits of the defences
 
-Releases are git tags; publishing on Packagist needs an account linked to this repository, whose
-credentials are never stored in the repository.
+- The library does not authenticate the caller or the WooCommerce store; permissions are whatever the injected gateway and WordPress session provide.
+- `WooGateway` was not run inside a WordPress site and WooCommerce was not loaded in tests; its behaviour against a real store is not verified.
+- Size limits are checked on the input string or file size; CSV lines longer than 64 KB are cut by the reader and the record is handled as a row error or read error.
 
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+To report a vulnerability, see the repository security policy.
