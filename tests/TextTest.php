@@ -4,62 +4,35 @@ declare(strict_types=1);
 
 namespace Trysac\WoocommerceProductSync\Tests;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Trysac\WoocommerceProductSync\BlankInputException;
+use Trysac\WoocommerceProductSync\GatewayException;
+use Trysac\WoocommerceProductSync\InputException;
+use Trysac\WoocommerceProductSync\SyncException;
 use Trysac\WoocommerceProductSync\Text;
 
 /**
- * Tests of the public API.
+ * Tests of Text and the error classes.
  *
  * @internal
  */
 final class TextTest extends TestCase
 {
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function examples(): iterable
+    public function testSnippetKeepsShortTextAndCutsLongText(): void
     {
-        yield 'surrounding spaces' => ['  Hello World ', 'hello world'];
-
-        yield 'upper case' => ['ABC', 'abc'];
-
-        yield 'tabs and newlines' => ["\tx\n", 'x'];
+        self::assertSame('abc', Text::snippet('abc'));
+        self::assertSame(200, strlen(Text::snippet(str_repeat('x', 500))));
+        self::assertSame('ab', Text::snippet('abcdef', 2));
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function blanks(): iterable
+    public function testErrorsCarryStableCodesAndShortMessages(): void
     {
-        yield 'empty' => [''];
-
-        yield 'spaces' => ['   '];
-
-        yield 'tab and newline' => ["\t\n"];
-    }
-
-    #[DataProvider('examples')]
-    public function testTrimsAndLowercases(string $input, string $want): void
-    {
-        self::assertSame($want, Text::normalize($input));
-    }
-
-    #[DataProvider('blanks')]
-    public function testRejectsBlankInput(string $input): void
-    {
-        $this->expectException(BlankInputException::class);
-        $this->expectExceptionMessage('input is blank');
-        Text::normalize($input);
-    }
-
-    public function testTheExceptionKeepsItsMessageAndCause(): void
-    {
+        $base = new SyncException(str_repeat('y', 300));
+        self::assertSame('sync_error', $base->errorCode());
+        self::assertSame(200, strlen($base->getMessage()));
+        self::assertSame('invalid_input', new InputException('x')->errorCode());
         $cause = new \RuntimeException('cause');
-        $error = new BlankInputException('custom', $cause);
-        self::assertSame('custom', $error->getMessage());
-        self::assertSame($cause, $error->getPrevious());
-        self::assertSame(0, $error->getCode());
+        $gateway = new GatewayException('x', 'gateway_error', $cause);
+        self::assertSame('gateway_error', $gateway->errorCode());
+        self::assertSame($cause, $gateway->getPrevious());
     }
 }

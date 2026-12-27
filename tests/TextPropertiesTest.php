@@ -6,48 +6,62 @@ namespace Trysac\WoocommerceProductSync\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Random\Engine\Mt19937;
-use Random\Randomizer;
-use Trysac\WoocommerceProductSync\Text;
+use Trysac\WoocommerceProductSync\CatalogItem;
+use Trysac\WoocommerceProductSync\InMemoryGateway;
+use Trysac\WoocommerceProductSync\Planner;
+use Trysac\WoocommerceProductSync\ProductReader;
 
 /**
- * Property tests: invariants of Text::normalize() over generated inputs (a fixed seed keeps them reproducible).
+ * Property tests: CSV and JSON of the same data give equal plans.
  *
  * @internal
  */
 final class TextPropertiesTest extends TestCase
 {
-    private const int SEED = 20_260_101;
-    private const int CASES = 200;
-    private const string ALPHABET = " \t\n\rabcXYZ019-_.~é";
-
     /**
-     * Non-blank strings of 1 to 40 characters drawn from a mixed alphabet.
-     *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{int}>
      */
-    public static function inputs(): iterable
+    public static function seeds(): iterable
     {
-        $random = new Randomizer(new Mt19937(self::SEED));
-        for ($case = 0; $case < self::CASES; ++$case) {
-            $input = $random->getBytesFromString(self::ALPHABET, $random->getInt(1, 40));
-            if ('' !== trim($input)) {
-                yield "case {$case}" => [$input];
-            }
+        for ($seed = 1; $seed <= 15; ++$seed) {
+            yield 'seed ' . $seed => [$seed];
         }
     }
 
-    #[DataProvider('inputs')]
-    public function testNormalizingTwiceChangesNothing(string $input): void
+    #[DataProvider('seeds')]
+    public function testCsvAndJsonPlansAreEqual(int $seed): void
     {
-        $once = Text::normalize($input);
-        self::assertSame($once, Text::normalize($once));
-    }
+        mt_srand($seed);
+        $count = mt_rand(1, 20);
+        $rows = [];
+        $items = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $row = [
+                'sku' => 'S-' . $i,
+                'name' => 'Item' . mt_rand(1, 3),
+                'price' => mt_rand(0, 500) . '.' . sprintf('%02d', mt_rand(0, 99)),
+                'stock' => mt_rand(0, 50),
+            ];
+            $rows[] = $row;
+            if (0 === mt_rand(0, 1)) {
+                $items[] = new CatalogItem($row['sku'], 'Item1', $row['price'], mt_rand(0, 1) * $row['stock']);
+            }
+        }
+        $items[] = new CatalogItem('OLD', 'Old', '1.00', 1);
+        $delimiter = 0 === $seed % 2 ? ';' : ',';
+        $lines = [implode($delimiter, ['sku', 'name', 'price', 'stock'])];
+        foreach ($rows as $row) {
+            $lines[] = implode($delimiter, [$row['sku'], $row['name'], $row['price'], (string) $row['stock']]);
+        }
+        $prefix = 1 === $seed % 3 ? (string) hex2bin('EFBBBF') : '';
+        $reader = new ProductReader();
+        $planner = new Planner(new InMemoryGateway($items));
 
-    #[DataProvider('inputs')]
-    public function testOutputHasNoSurroundingWhitespace(string $input): void
-    {
-        $output = Text::normalize($input);
-        self::assertSame(trim($output), $output);
+        $fromCsv = $planner->plan($reader->readCsvString($prefix . implode(PHP_EOL, $lines)));
+        $fromJson = $planner->plan($reader->readJson(json_encode($rows, JSON_THROW_ON_ERROR)));
+
+        self::assertEquals($fromJson, $fromCsv);
+        self::assertSame($count, count($fromCsv->creations) + count($fromCsv->updates) + count($fromCsv->unchanged));
+        self::assertSame(['OLD'], $fromCsv->missing);
     }
 }
